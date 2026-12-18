@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Chrono-Lattice</title>
+    <!-- iPhone / iOS Home Screen Standalone Web App Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Chrono-Lattice">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230f172a'/%3E%3Cpath d='M90 25l56 32v66l-56 32-56-32V57z' fill='none' stroke='%2338bdf8' stroke-width='10' stroke-linejoin='round'/%3E%3Ccircle cx='90' cy='90' r='18' fill='%23a78bfa'/%3E%3Ccircle cx='90' cy='45' r='10' fill='%2338bdf8'/%3E%3Ccircle cx='90' cy='135' r='10' fill='%23fbbf24'/%3E%3C/svg%3E">
+    <script>
+        // Dynamically attach Web App Manifest so single-file GitHub Pages hosting works as a PWA
+        const pwaManifest = {
+            name: 'Chrono-Lattice',
+            short_name: 'Chrono-Lattice',
+            start_url: '.',
+            display: 'standalone',
+            background_color: '#0f172a',
+            theme_color: '#0f172a',
+            icons: [{
+                src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230f172a'/%3E%3Cpath d='M90 25l56 32v66l-56 32-56-32V57z' fill='none' stroke='%2338bdf8' stroke-width='10' stroke-linejoin='round'/%3E%3Ccircle cx='90' cy='90' r='18' fill='%23a78bfa'/%3E%3C/svg%3E",
+                sizes: '180x180',
+                type: 'image/svg+xml'
+            }]
+        };
+        const manifestBlob = new Blob([JSON.stringify(pwaManifest)], { type: 'application/json' });
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = URL.createObjectURL(manifestBlob);
+        document.head.appendChild(manifestLink);
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top, #1e293b, #0f172a 70%, #020617);
+            color: #f8fafc;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            padding-top: max(0.75rem, env(safe-area-inset-top));
+            padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+            padding-left: max(0.75rem, env(safe-area-inset-left));
+            padding-right: max(0.75rem, env(safe-area-inset-right));
+        }
+
+        .btn-glow {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn-glow:active {
+            transform: scale(0.95);
+        }
+
+        #board-svg {
+            touch-action: manipulation;
+            display: block;
+            width: 100%;
+            height: 100%;
+            max-height: 62vh;
+        }
+
+        .node-hit {
+            cursor: pointer;
+        }
+        .node-hit:hover .node-ring {
+            filter: brightness(1.3);
+        }
+        .weave-hit {
+            cursor: pointer;
+        }
+        .weave-hit:hover {
+            stroke: #fbbf24;
+            stroke-opacity: 0.95;
+            stroke-width: 7;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between gap-2 overflow-x-hidden">
+
+    <!-- Header / Scoreboard -->
+    <header class="w-full max-w-2xl flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-violet-500 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                    <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <path d="M12 2l8.5 5v10L12 22l-8.5-5V7L12 2z"/>
+                        <circle cx="12" cy="12" r="2.5" fill="currentColor"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-tight bg-gradient-to-r from-sky-300 via-white to-amber-200 bg-clip-text text-transparent">
+                        Chrono-Lattice
+                    </h1>
+                    <p id="status-text" class="text-[11px] sm:text-xs text-slate-300 font-medium">
+                        Loading board...
+                    </p>
+                </div>
+            </div>
+
+            <button id="btn-rules" type="button" class="btn-glow px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200">
+                Rules
+            </button>
+        </div>
+
+        <!-- Player Status Cards -->
+        <div class="grid grid-cols-3 gap-2">
+            <!-- Player 1: Obsidian -->
+            <div id="card-p1" class="rounded-2xl p-2 bg-slate-900/80 border-2 border-sky-400 shadow-lg shadow-sky-500/10 flex items-center gap-2 transition-all">
+                <div class="w-4 h-4 rounded-full bg-slate-900 border-2 border-sky-400 shadow-[0_0_8px_#38bdf8] shrink-0"></div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-sky-300 font-bold">Obsidian</div>
+                    <div class="text-xs text-slate-300 font-semibold">Momentum: <span id="mom-p1" class="font-extrabold text-sky-300">1</span></div>
+                </div>
+            </div>
+
+            <!-- Severed Links Counter -->
+            <div class="rounded-2xl p-2 bg-slate-900/70 border border-slate-700/80 flex flex-col items-center justify-center">
+                <div class="text-[9px] uppercase tracking-wider text-rose-300 font-bold">Severed</div>
+                <div id="severed-count" class="text-base font-extrabold text-white leading-tight">0</div>
+                <div class="text-[9px] text-slate-400">links to Weave</div>
+            </div>
+
+            <!-- Player 2: Alabaster -->
+            <div id="card-p2" class="rounded-2xl p-2 bg-slate-900/50 border-2 border-slate-700 flex items-center gap-2 transition-all opacity-75">
+                <div class="w-4 h-4 rounded-full bg-amber-100 border-2 border-amber-400 shadow-[0_0_8px_#fbbf24] shrink-0"></div>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-amber-300 font-bold">Alabaster</div>
+                    <div class="text-xs text-slate-300 font-semibold">Momentum: <span id="mom-p2" class="font-extrabold text-amber-300">1</span></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Interactive SVG Board -->
+    <main class="w-full max-w-xl flex-1 flex items-center justify-center min-h-[340px]">
+        <div class="w-full aspect-square max-w-[540px] rounded-3xl bg-slate-950/60 border border-slate-800/90 shadow-2xl p-2 flex items-center justify-center">
+            <svg id="board-svg" viewBox="-260 -260 520 520" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+    </main>
+
+    <!-- Action Controls Footer -->
+    <footer class="w-full max-w-2xl flex flex-wrap items-center justify-center gap-2 pb-1">
+        <button id="btn-flow" type="button" class="btn-glow px-4 py-2.5 rounded-2xl font-bold text-sm bg-sky-500 text-slate-950 shadow-lg shadow-sky-500/30 border border-sky-300">
+            Flow
+        </button>
+
+        <button id="btn-confirm" type="button" class="btn-glow hidden px-4 py-2.5 rounded-2xl font-bold text-sm bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30 border border-emerald-300">
+            Confirm Move
+        </button>
+
+        <button id="btn-cancel" type="button" class="btn-glow hidden px-4 py-2.5 rounded-2xl font-semibold text-sm bg-slate-800 text-slate-200 border border-slate-600">
+            Cancel
+        </button>
+
+        <button id="btn-weave" type="button" class="btn-glow px-4 py-2.5 rounded-2xl font-bold text-sm bg-slate-800 text-slate-300 border border-slate-600">
+            Weave
+        </button>
+
+        <button id="btn-reset" type="button" class="btn-glow px-4 py-2.5 rounded-2xl font-semibold text-sm bg-rose-950/70 text-rose-300 border border-rose-800/60 hover:bg-rose-900/70">
+            Reset
+        </button>
+
+        <button id="btn-online" type="button" class="btn-glow px-4 py-2.5 rounded-2xl font-bold text-sm bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-500/30">
+            Find Match
+        </button>
+    </footer>
+
+    <!-- Modal Overlay (Rules / Game Over / Info) -->
+    <div id="modal-overlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="w-full max-w-md rounded-3xl bg-slate-900 border border-slate-700 p-5 shadow-2xl text-center">
+            <div id="modal-icon" class="text-4xl mb-2">✨</div>
+            <h2 id="modal-title" class="text-xl font-extrabold text-white mb-2">Chrono-Lattice</h2>
+            <p id="modal-body" class="text-sm text-slate-300 leading-relaxed mb-5 whitespace-pre-line"></p>
+            <div class="flex items-center justify-center gap-2">
+                <button id="modal-restart-btn" type="button" class="btn-glow px-5 py-2.5 rounded-2xl font-bold text-sm bg-sky-500 text-slate-950">
+                    Play Again
+                </button>
+                <button id="modal-close-btn" type="button" class="btn-glow px-5 py-2.5 rounded-2xl font-semibold text-sm bg-slate-800 text-slate-200 border border-slate-600">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        (function () {
+            const SVG_NS = 'http://www.w3.org/2000/svg';
+            const RADIUS = 4; // 61-node hexagonal board
+            const HEX_SIZE = 30;
+            const DIRS = [
+                [1, 0], [1, -1], [0, -1],
+                [-1, 0], [-1, 1], [0, 1]
+            ];
+
+            // DOM refs
+            const svg = document.getElementById('board-svg');
+            const statusText = document.getElementById('status-text');
+            const momP1El = document.getElementById('mom-p1');
+            const momP2El = document.getElementById('mom-p2');
+            const severedCountEl = document.getElementById('severed-count');
+            const cardP1 = document.getElementById('card-p1');
+            const cardP2 = document.getElementById('card-p2');
+            const btnRules = document.getElementById('btn-rules');
+            const btnFlow = document.getElementById('btn-flow');
+            const btnConfirm = document.getElementById('btn-confirm');
+            const btnCancel = document.getElementById('btn-cancel');
+            const btnWeave = document.getElementById('btn-weave');
+            const btnReset = document.getElementById('btn-reset');
+            const btnOnline = document.getElementById('btn-online');
+            const modalOverlay = document.getElementById('modal-overlay');
+            const modalIcon = document.getElementById('modal-icon');
+            const modalTitle = document.getElementById('modal-title');
+            const modalBody = document.getElementById('modal-body');
+            const modalRestartBtn = document.getElementById('modal-restart-btn');
+            const modalCloseBtn = document.getElementById('modal-close-btn');
+
+            // Game State
+            let nodes = [];
+            let coordToId = new Map();
+            let allEdges = [];
+            let links = new Set();
+            let severedLinks = 0;
+            let currentPlayer = 1; // 1 = Obsidian, 2 = Alabaster
+            let momentum = { 1: 1, 2: 1 };
+            let mode = 'flow'; // 'flow' | 'weave'
+            let selectedCoreId = null;
+            let flowPath = [];
+            let gameOver = false;
+
+            // Online Multiplayer & Matchmaking State
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'chrono-lattice-default';
+            let db = null;
+            let auth = null;
+            let currentUser = null;
+            let onlineMode = false; // true when paired in a live match
+            let myPlayerNumber = 0; // 1 = Obsidian, 2 = Alabaster
+            let currentRoomId = null;
+            let isSearchingMatch = false;
+            let unsubRoom = null;
+            let unsubQueue = null;
+
+            const cKey = (q, r) => `${q},${r}`;
+            const eKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+
+            function makeSvg(tag, attrs = {}) {
+                const el = document.createElementNS(SVG_NS, tag);
+                for (const [k, v] of Object.entries(attrs)) {
+                    el.setAttribute(k, v);
+                }
+                return el;
+            }
+
+            function buildBoard() {
+                nodes = [];
+                coordToId.clear();
+                allEdges = [];
+
+                let id = 0;
+                for (let q = -RADIUS; q <= RADIUS; q++) {
+                    const r1 = Math.max(-RADIUS, -q - RADIUS);
+                    const r2 = Math.min(RADIUS, -q + RADIUS);
+                    for (let r = r1; r <= r2; r++) {
+                        const x = HEX_SIZE * Math.sqrt(3) * (q + r / 2);
+                        const y = HEX_SIZE * 1.5 * r;
+                        nodes.push({ id, q, r, x, y, occupant: 0, neighbors: [] });
+                        coordToId.set(cKey(q, r), id);
+                        id++;
+                    }
+                }
+
+                const seen = new Set();
+                for (const node of nodes) {
+                    for (const [dq, dr] of DIRS) {
+                        const nId = coordToId.get(cKey(node.q + dq, node.r + dr));
+                        if (nId !== undefined) {
+                            node.neighbors.push(nId);
+                            const key = eKey(node.id, nId);
+                            if (!seen.has(key)) {
+                                seen.add(key);
+                                allEdges.push({ a: node.id, b: nId, key });
+                            }
+                        }
+                    }
+                }
+            }
+
+            function initGame() {
+                buildBoard();
+                links = new Set();
+                severedLinks = 0;
+                currentPlayer = 1;
+                momentum = { 1: 1, 2: 1 };
+                mode = 'flow';
+                selectedCoreId = null;
+                flowPath = [];
+                gameOver = false;
+
+                // Symmetrical initial web of links (full hex lattice)
+                for (const edge of allEdges) {
+                    links.add(edge.key);
+                }
+
+                // Place P1 (Obsidian) along top edge (r = -4)
+                for (let q = 0; q <= 4; q++) {
+                    const nId = coordToId.get(cKey(q, -4));
+                    if (nId !== undefined) nodes[nId].occupant = 1;
+                }
+                // Place P2 (Alabaster) along bottom edge (r = 4)
+                for (let q = -4; q <= 0; q++) {
+                    const nId = coordToId.get(cKey(q, 4));
+                    if (nId !== undefined) nodes[nId].occupant = 2;
+                }
+
+                hideModal();
+                render();
+            }
+
+            function isAdjacentToOpponent(nodeId, player) {
+                const opp = player === 1 ? 2 : 1;
+                return nodes[nodeId].neighbors.some((nb) => links.has(eKey(nodeId, nb)) && nodes[nb].occupant === opp);
+            }
+
+            function isInResonance(nodeId, player) {
+                return isAdjacentToOpponent(nodeId, player);
+            }
+
+            function getMaxSteps(coreId, player) {
+                const base = momentum[player];
+                return isInResonance(coreId, player) ? Math.max(0, base - 1) : base;
+            }
+
+            function getLegalNextNodes() {
+                if (selectedCoreId === null || flowPath.length === 0) return [];
+                const maxSteps = getMaxSteps(selectedCoreId, currentPlayer);
+                if (flowPath.length - 1 >= maxSteps) return [];
+                const head = flowPath[flowPath.length - 1];
+                return nodes[head].neighbors.filter((nb) => {
+                    return links.has(eKey(head, nb)) && nodes[nb].occupant === 0 && !flowPath.includes(nb);
+                });
+            }
+
+            function hasAnyLegalMove(player) {
+                if (severedLinks > 0 && links.size < allEdges.length) return true;
+                for (const n of nodes) {
+                    if (n.occupant === player) {
+                        if (getMaxSteps(n.id, player) > 0) {
+                            const canStep = n.neighbors.some((nb) => links.has(eKey(n.id, nb)) && nodes[nb].occupant === 0);
+                            if (canStep) return true;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            function checkHarmonicBridge(player) {
+                const centerId = coordToId.get(cKey(0, 0));
+                if (nodes[centerId].occupant !== player) return false;
+                const visited = new Set([centerId]);
+                const queue = [centerId];
+                while (queue.length > 0) {
+                    const curr = queue.shift();
+                    for (const nb of nodes[curr].neighbors) {
+                        if (!visited.has(nb) && nodes[nb].occupant === player && links.has(eKey(curr, nb))) {
+                            visited.add(nb);
+                            queue.push(nb);
+                        }
+                    }
+                }
+                return visited.size === 5;
+            }
+
+            function onNodeClick(nodeId) {
+                if (gameOver || mode !== 'flow') return;
+                if (onlineMode && currentPlayer !== myPlayerNumber) return;
+                const node = nodes[nodeId];
+
+                if (selectedCoreId === null) {
+                    if (node.occupant === currentPlayer) {
+                        selectedCoreId = nodeId;
+                        flowPath = [nodeId];
+                        render();
+                    }
+                    return;
+                }
+
+                // Tapping a different friendly Core switches selection
+                if (node.occupant === currentPlayer && nodeId !== selectedCoreId) {
+                    selectedCoreId = nodeId;
+                    flowPath = [nodeId];
+                    render();
+                    return;
+                }
+
+                // Tapping the current head commits if at least 1 step taken
+                if (nodeId === flowPath[flowPath.length - 1] && flowPath.length > 1) {
+                    commitFlowMove();
+                    return;
+                }
+
+                // Stepping back along the path
+                if (flowPath.length > 1 && nodeId === flowPath[flowPath.length - 2]) {
+                    flowPath.pop();
+                    render();
+                    return;
+                }
+
+                // Stepping forward to a legal neighbor
+                const legal = getLegalNextNodes();
+                if (legal.includes(nodeId)) {
+                    flowPath.push(nodeId);
+                    render();
+                }
+            }
+
+            function commitFlowMove() {
+                if (flowPath.length < 2) return;
+                const startId = flowPath[0];
+                const endId = flowPath[flowPath.length - 1];
+                const prevId = flowPath[flowPath.length - 2];
+
+                nodes[startId].occupant = 0;
+                nodes[endId].occupant = currentPlayer;
+
+                // Severing rule: remove the last link crossed
+                const lastEdge = eKey(prevId, endId);
+                if (links.has(lastEdge)) {
+                    links.delete(lastEdge);
+                    severedLinks++;
+                }
+
+                // Momentum shift
+                if (isAdjacentToOpponent(endId, currentPlayer)) {
+                    momentum[currentPlayer] = Math.min(4, momentum[currentPlayer] + 1);
+                } else {
+                    momentum[currentPlayer] = 1;
+                }
+
+                endTurn();
+            }
+
+            function onWeaveEdgeClick(edgeKey) {
+                if (gameOver || mode !== 'weave' || severedLinks <= 0) return;
+                if (onlineMode && currentPlayer !== myPlayerNumber) return;
+                links.add(edgeKey);
+                severedLinks--;
+                momentum[currentPlayer] = 1;
+                endTurn();
+            }
+
+            function endTurn() {
+                const justPlayed = currentPlayer;
+                selectedCoreId = null;
+                flowPath = [];
+                mode = 'flow';
+
+                if (checkHarmonicBridge(justPlayed)) {
+                    gameOver = true;
+                    const winner = justPlayed === 1 ? 'Obsidian (P1)' : 'Alabaster (P2)';
+                    showModal('🏆', `${winner} Wins!`, 'The Harmonic Bridge is complete! All 5 Cores are linked across the center node.', false);
+                    if (onlineMode && currentRoomId) pushRoomState();
+                    render();
+                    return;
+                }
+
+                currentPlayer = justPlayed === 1 ? 2 : 1;
+
+                if (!hasAnyLegalMove(currentPlayer)) {
+                    gameOver = true;
+                    const winner = currentPlayer === 1 ? 'Alabaster (P2)' : 'Obsidian (P1)';
+                    const loser = currentPlayer === 1 ? 'Obsidian (P1)' : 'Alabaster (P2)';
+                    showModal('🔒', `${winner} Wins!`, `Stasis Lock! ${loser} has zero legal moves remaining.`, false);
+                }
+
+                if (onlineMode && currentRoomId) {
+                    pushRoomState();
+                }
+
+                render();
+            }
+
+            function render() {
+                while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+                const legalNext = getLegalNextNodes();
+                const centerId = coordToId.get(cKey(0, 0));
+
+                // 1. Draw all inactive / weaveable links
+                for (const edge of allEdges) {
+                    const n1 = nodes[edge.a];
+                    const n2 = nodes[edge.b];
+                    const isActive = links.has(edge.key);
+
+                    if (!isActive) {
+                        if (mode === 'weave' && severedLinks > 0 && !gameOver) {
+                            const wLine = makeSvg('line', {
+                                x1: n1.x, y1: n1.y, x2: n2.x, y2: n2.y,
+                                stroke: '#fbbf24', 'stroke-opacity': '0.45',
+                                'stroke-width': '5', 'stroke-dasharray': '4 5',
+                                'stroke-linecap': 'round', class: 'weave-hit'
+                            });
+                            wLine.addEventListener('click', () => onWeaveEdgeClick(edge.key));
+                            svg.appendChild(wLine);
+                        } else {
+                            svg.appendChild(makeSvg('line', {
+                                x1: n1.x, y1: n1.y, x2: n2.x, y2: n2.y,
+                                stroke: '#334155', 'stroke-opacity': '0.3',
+                                'stroke-width': '2', 'stroke-dasharray': '3 4'
+                            }));
+                        }
+                    }
+                }
+
+                // 2. Draw active magnetic links
+                for (const edge of allEdges) {
+                    if (!links.has(edge.key)) continue;
+                    const n1 = nodes[edge.a];
+                    const n2 = nodes[edge.b];
+                    svg.appendChild(makeSvg('line', {
+                        x1: n1.x, y1: n1.y, x2: n2.x, y2: n2.y,
+                        stroke: '#475569', 'stroke-width': '4', 'stroke-linecap': 'round'
+                    }));
+                }
+
+                // 3. Draw current flow preview path
+                if (flowPath.length > 1) {
+                    for (let i = 0; i < flowPath.length - 1; i++) {
+                        const a = nodes[flowPath[i]];
+                        const b = nodes[flowPath[i + 1]];
+                        const isLast = i === flowPath.length - 2;
+                        svg.appendChild(makeSvg('line', {
+                            x1: a.x, y1: a.y, x2: b.x, y2: b.y,
+                            stroke: isLast ? '#fb7185' : (currentPlayer === 1 ? '#38bdf8' : '#fbbf24'),
+                            'stroke-width': '6', 'stroke-linecap': 'round'
+                        }));
+                    }
+                }
+
+                // 4. Draw nodes and Cores
+                for (const n of nodes) {
+                    const g = makeSvg('g', { class: 'node-hit' });
+                    const isCenter = n.id === centerId;
+                    const isLegal = legalNext.includes(n.id);
+                    const isSelected = n.id === selectedCoreId;
+                    const isInPath = flowPath.includes(n.id);
+
+                    // Larger invisible tap target for mobile
+                    g.appendChild(makeSvg('circle', {
+                        cx: n.x, cy: n.y, r: '18', fill: 'transparent'
+                    }));
+
+                    if (isCenter) {
+                        g.appendChild(makeSvg('circle', {
+                            cx: n.x, cy: n.y, r: '15',
+                            fill: 'rgba(167, 139, 250, 0.16)',
+                            stroke: '#a78bfa', 'stroke-width': '2'
+                        }));
+                    }
+
+                    if (isLegal) {
+                        g.appendChild(makeSvg('circle', {
+                            cx: n.x, cy: n.y, r: '14',
+                            fill: 'rgba(52, 211, 153, 0.25)',
+                            stroke: '#34d399', 'stroke-width': '2.5'
+                        }));
+                    }
+
+                    if (n.occupant === 0) {
+                        g.appendChild(makeSvg('circle', {
+                            cx: n.x, cy: n.y, r: isInPath ? '8' : '6',
+                            fill: isInPath ? '#34d399' : '#1e293b',
+                            stroke: isLegal ? '#34d399' : '#64748b',
+                            'stroke-width': '2', class: 'node-ring'
+                        }));
+                    } else if (n.occupant === 1) {
+                        // Obsidian Core (P1)
+                        g.appendChild(makeSvg('circle', {
+                            cx: n.x, cy: n.y, r: isSelected ? '14' : '12',
+                            fill: '#0f172a',
+                            stroke: isSelected ? '#7dd3fc' : '#38bdf8',
+                            'stroke-width': isSelected ? '4' : '3',
+                            class: 'node-ring'
+                        }));
+                        g.appendChild(makeSvg('circle', {
+                            cx: n.x, cy: n.y, r: '4', fill: '#38bdf8'
+                        }));
+                    } else {
+                        // Alabaster Core (P2)
+                        g.appendChild(makeSvg('circle', {
+                            cx: n.x, cy: n.y, r: isSelected ? '14' : '12',
+                            fill: '#fef3c7',
+                            stroke: isSelected ? '#fde68a' : '#f59e0b',
+                            'stroke-width': isSelected ? '4' : '3',
+                            class: 'node-ring'
+                        }));
+                        g.appendChild(makeSvg('circle', {
+                            cx: n.x, cy: n.y, r: '4', fill: '#b45309'
+                        }));
+                    }
+
+                    g.addEventListener('click', () => onNodeClick(n.id));
+                    svg.appendChild(g);
+                }
+
+                // Update UI Counters & Buttons
+                momP1El.textContent = momentum[1];
+                momP2El.textContent = momentum[2];
+                severedCountEl.textContent = severedLinks;
+
+                if (currentPlayer === 1) {
+                    cardP1.className = 'rounded-2xl p-2 bg-slate-900/90 border-2 border-sky-400 shadow-lg shadow-sky-500/20 flex items-center justify-between transition-all';
+                    cardP2.className = 'rounded-2xl p-2 bg-slate-900/50 border-2 border-slate-700 flex items-center justify-between transition-all opacity-70';
+                } else {
+                    cardP2.className = 'rounded-2xl p-2 bg-slate-900/90 border-2 border-amber-400 shadow-lg shadow-amber-500/20 flex items-center justify-between transition-all';
+                    cardP1.className = 'rounded-2xl p-2 bg-slate-900/50 border-2 border-slate-700 flex items-center justify-between transition-all opacity-70';
+                }
+
+                btnFlow.className = mode === 'flow'
+                    ? 'btn-glow px-4 py-2.5 rounded-2xl font-bold text-sm bg-sky-500 text-slate-950 shadow-lg shadow-sky-500/30 border border-sky-300'
+                    : 'btn-glow px-4 py-2.5 rounded-2xl font-bold text-sm bg-slate-800 text-slate-300 border border-slate-600';
+
+                btnWeave.className = mode === 'weave'
+                    ? 'btn-glow px-4 py-2.5 rounded-2xl font-bold text-sm bg-amber-400 text-slate-950 shadow-lg shadow-amber-400/30 border border-amber-200'
+                    : 'btn-glow px-4 py-2.5 rounded-2xl font-bold text-sm bg-slate-800 text-slate-300 border border-slate-600';
+
+                btnWeave.disabled = severedLinks <= 0;
+                btnWeave.style.opacity = severedLinks <= 0 ? '0.45' : '1';
+
+                const showConfirm = mode === 'flow' && flowPath.length > 1;
+                btnConfirm.classList.toggle('hidden', !showConfirm);
+                btnCancel.classList.toggle('hidden', selectedCoreId === null);
+
+                if (gameOver) {
+                    statusText.textContent = 'Game Over — Tap Play Again or Reset.';
+                } else {
+                    const name = currentPlayer === 1 ? 'Obsidian' : 'Alabaster';
+                    if (onlineMode) {
+                        const myName = myPlayerNumber === 1 ? 'Obsidian' : 'Alabaster';
+                        if (currentPlayer !== myPlayerNumber) {
+                            statusText.textContent = `Online (${myName}) • Waiting for opponent (${name})...`;
+                        } else if (mode === 'weave') {
+                            statusText.textContent = `Your turn (${myName}) — Tap a dashed amber gap to Weave.`;
+                        } else if (selectedCoreId === null) {
+                            statusText.textContent = `Your turn (${myName}) — Tap a Core to Flow (Momentum: ${momentum[currentPlayer]}).`;
+                        } else {
+                            const stepsLeft = getMaxSteps(selectedCoreId, currentPlayer) - (flowPath.length - 1);
+                            const res = isInResonance(selectedCoreId, currentPlayer) ? ' (Resonance: -1 step)' : '';
+                            statusText.textContent = `Path: ${flowPath.length - 1} step(s)${res} • ${stepsLeft} left.`;
+                        }
+                    } else if (mode === 'weave') {
+                        statusText.textContent = `${name}'s turn — Tap any dashed amber gap to Weave a link.`;
+                    } else if (selectedCoreId === null) {
+                        statusText.textContent = `${name}'s turn — Tap one of your Cores to Flow (Momentum: ${momentum[currentPlayer]}).`;
+                    } else {
+                        const stepsLeft = getMaxSteps(selectedCoreId, currentPlayer) - (flowPath.length - 1);
+                        const res = isInResonance(selectedCoreId, currentPlayer) ? ' (Resonance: -1 step)' : '';
+                        statusText.textContent = `Path: ${flowPath.length - 1} step(s)${res} • ${stepsLeft} left. Tap a glowing node.`;
+                    }
+                }
+            }
+
+            function showModal(icon, title, body, infoOnly = false) {
+                modalIcon.textContent = icon;
+                modalTitle.textContent = title;
+                modalBody.textContent = body;
+                modalRestartBtn.classList.toggle('hidden', infoOnly);
+                modalOverlay.classList.remove('hidden');
+                modalOverlay.classList.add('flex');
+            }
+
+            function hideModal() {
+                modalOverlay.classList.add('hidden');
+                modalOverlay.classList.remove('flex');
+            }
+
+            // Button Listeners
+            btnRules.addEventListener('click', () => {
+                showModal(
+                    '📜',
+                    'How to Play Chrono-Lattice',
+                    '• Flow: Tap one of your Cores, then tap glowing adjacent nodes to move up to your Momentum (1–4 steps). Tap Confirm Move—the last link you crossed breaks (severs).\n\n• Weave: Once there is a severed link, switch to Weave and tap any dashed amber gap to reconnect it (resets Momentum to 1).\n\n• Momentum & Resonance: Ending adjacent to an enemy Core gives +1 Momentum next turn, but slows that Core by 1 step if it tries to break free.\n\n• Win: Form an unbroken chain of all 5 Cores through the center node (Harmonic Bridge), or leave your opponent with zero legal moves (Stasis Lock).',
+                    true
+                );
+            });
+
+            btnFlow.addEventListener('click', () => {
+                if (gameOver) return;
+                mode = 'flow';
+                selectedCoreId = null;
+                flowPath = [];
+                render();
+            });
+
+            btnWeave.addEventListener('click', () => {
+                if (gameOver || severedLinks <= 0) return;
+                mode = 'weave';
+                selectedCoreId = null;
+                flowPath = [];
+                render();
+            });
+
+            btnConfirm.addEventListener('click', () => {
+                if (!gameOver && flowPath.length > 1) commitFlowMove();
+            });
+
+            btnCancel.addEventListener('click', () => {
+                selectedCoreId = null;
+                flowPath = [];
+                render();
+            });
+
+            btnReset.addEventListener('click', () => {
+                if (onlineMode) {
+                    leaveOnlineMatch();
+                }
+                initGame();
+            });
+
+            modalRestartBtn.addEventListener('click', () => {
+                if (onlineMode && currentRoomId) {
+                    initGame();
+                    pushRoomState();
+                } else {
+                    initGame();
+                }
+            });
+
+            modalCloseBtn.addEventListener('click', hideModal);
+
+            // --- Firebase Online Matchmaking (Queue with a Random Person) ---
+            async function ensureOnlineAuth() {
+                if (currentUser) return true;
+                try {
+                    if (typeof __firebase_config === 'undefined') {
+                        showModal(
+                            '🌐',
+                            'Online Setup Needed',
+                            'To enable live random matchmaking on your own GitHub Pages site, add your Firebase project config to the script as window.__firebase_config.',
+                            true
+                        );
+                        return false;
+                    }
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                        currentUser = cred.user;
+                    } else {
+                        const cred = await signInAnonymously(auth);
+                        currentUser = cred.user;
+                    }
+                    return true;
+                } catch (err) {
+                    console.error('Online auth error:', err);
+                    showModal('⚠️', 'Connection Error', 'Could not connect to matchmaking right now. Please try again.', true);
+                    return false;
+                }
+            }
+
+            async function pushRoomState() {
+                if (!db || !currentUser || !currentRoomId) return;
+                try {
+                    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chrono_rooms', currentRoomId);
+                    await updateDoc(roomRef, {
+                        links: Array.from(links),
+                        severedLinks,
+                        currentPlayer,
+                        momentum,
+                        gameOver,
+                        occupants: nodes.map((n) => n.occupant),
+                        updatedAt: Date.now()
+                    });
+                } catch (err) {
+                    console.error('Sync error:', err);
+                }
+            }
+
+            function listenToRoom(roomId) {
+                if (unsubRoom) unsubRoom();
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chrono_rooms', roomId);
+                unsubRoom = onSnapshot(
+                    roomRef,
+                    (snap) => {
+                        if (!snap.exists()) return;
+                        const data = snap.data();
+                        if (Array.isArray(data.links)) links = new Set(data.links);
+                        if (typeof data.severedLinks === 'number') severedLinks = data.severedLinks;
+                        if (typeof data.currentPlayer === 'number') currentPlayer = data.currentPlayer;
+                        if (data.momentum) momentum = data.momentum;
+                        if (typeof data.gameOver === 'boolean') gameOver = data.gameOver;
+                        if (Array.isArray(data.occupants) && data.occupants.length === nodes.length) {
+                            data.occupants.forEach((occ, idx) => {
+                                nodes[idx].occupant = occ;
+                            });
+                        }
+                        selectedCoreId = null;
+                        flowPath = [];
+                        mode = 'flow';
+                        render();
+                    },
+                    (err) => console.error('Room snapshot error:', err)
+                );
+            }
+
+            async function leaveOnlineMatch() {
+                if (unsubRoom) { unsubRoom(); unsubRoom = null; }
+                if (unsubQueue) { unsubQueue(); unsubQueue = null; }
+                if (isSearchingMatch && db && currentUser) {
+                    try {
+                        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chrono_queue', currentUser.uid));
+                    } catch (_) {}
+                }
+                onlineMode = false;
+                isSearchingMatch = false;
+                currentRoomId = null;
+                myPlayerNumber = 0;
+                btnOnline.textContent = 'Find Match';
+                btnOnline.className = 'btn-glow px-4 py-2.5 rounded-2xl font-bold text-sm bg-indigo-500 hover:bg-indigo-400 text-white shadow-lg shadow-indigo-500/30';
+            }
+
+            btnOnline.addEventListener('click', async () => {
+                if (onlineMode || isSearchingMatch) {
+                    await leaveOnlineMatch();
+                    initGame();
+                    return;
+                }
+
+                const ok = await ensureOnlineAuth();
+                if (!ok) return;
+
+                isSearchingMatch = true;
+                btnOnline.textContent = 'Cancel Search';
+                btnOnline.className = 'btn-glow px-4 py-2.5 rounded-2xl font-bold text-sm bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/30';
+                statusText.textContent = 'Searching for a random opponent...';
+
+                try {
+                    const queueCol = collection(db, 'artifacts', appId, 'public', 'data', 'chrono_queue');
+                    const snap = await getDocs(queueCol);
+                    const waiting = [];
+                    snap.forEach((d) => {
+                        const data = d.data();
+                        if (d.id !== currentUser.uid && !data.roomId) {
+                            waiting.push({ id: d.id, data });
+                        }
+                    });
+
+                    if (waiting.length > 0) {
+                        const opp = waiting[0];
+                        const roomId = `room_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+                        initGame();
+
+                        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'chrono_rooms', roomId);
+                        await setDoc(roomRef, {
+                            p1: opp.id,
+                            p2: currentUser.uid,
+                            links: Array.from(links),
+                            severedLinks,
+                            currentPlayer,
+                            momentum,
+                            gameOver: false,
+                            occupants: nodes.map((n) => n.occupant),
+                            updatedAt: Date.now()
+                        });
+
+                        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'chrono_queue', opp.id), { roomId });
+
+                        isSearchingMatch = false;
+                        onlineMode = true;
+                        myPlayerNumber = 2;
+                        currentRoomId = roomId;
+                        btnOnline.textContent = 'Leave Match';
+                        listenToRoom(roomId);
+                    } else {
+                        const myQueueRef = doc(db, 'artifacts', appId, 'public', 'data', 'chrono_queue', currentUser.uid);
+                        await setDoc(myQueueRef, { userId: currentUser.uid, roomId: null, createdAt: Date.now() });
+
+                        unsubQueue = onSnapshot(
+                            myQueueRef,
+                            async (qSnap) => {
+                                if (!qSnap.exists()) return;
+                                const qData = qSnap.data();
+                                if (qData.roomId) {
+                                    if (unsubQueue) { unsubQueue(); unsubQueue = null; }
+                                    try { await deleteDoc(myQueueRef); } catch (_) {}
+                                    isSearchingMatch = false;
+                                    onlineMode = true;
+                                    myPlayerNumber = 1;
+                                    currentRoomId = qData.roomId;
+                                    btnOnline.textContent = 'Leave Match';
+                                    initGame();
+                                    listenToRoom(qData.roomId);
+                                }
+                            },
+                            (err) => console.error('Queue snapshot error:', err)
+                        );
+                    }
+                } catch (err) {
+                    console.error('Matchmaking error:', err);
+                    await leaveOnlineMatch();
+                }
+            });
+
+            // Start immediately
+            initGame();
+        })();
+    </script>
+</body>
+</html>
