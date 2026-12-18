@@ -31,6 +31,17 @@
         manifestLink.rel = 'manifest';
         manifestLink.href = URL.createObjectURL(manifestBlob);
         document.head.appendChild(manifestLink);
+
+        // Firebase config for live online random matchmaking
+        window.__firebase_config = JSON.stringify({
+            apiKey: "AIzaSyABEF7-m1C3Cc9vl1A_kr21qDNtR5S1v8s",
+            authDomain: "chrono-lattice.firebaseapp.com",
+            projectId: "chrono-lattice",
+            storageBucket: "chrono-lattice.firebasestorage.app",
+            messagingSenderId: "710581515144",
+            appId: "1:710581515144:web:1d9fdd3eed54d6fd44403d",
+            measurementId: "G-3K0GD2VMNR"
+        });
     </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
